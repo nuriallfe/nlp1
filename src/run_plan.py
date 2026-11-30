@@ -60,6 +60,7 @@ def plan(stage: str, instruction: str, shots: int, seed: int) -> list[Spec]:
 def run_one(spec: Spec, examples: list[dict], demos: list[dict], generator, batch_size: int,
             out_file: Path, overwrite: bool = False) -> dict:
     import pandas as pd
+    out_file.parent.mkdir(parents=True, exist_ok=True)
 
     metadata = {"model_id": generator.model_id, "spec": asdict(spec),
                 "eval_n": len(examples), "eval_ids": [r["example_id"] for r in examples]}
