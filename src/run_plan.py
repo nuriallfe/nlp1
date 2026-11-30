@@ -38,8 +38,11 @@ def plan(stage: str, instruction: str, shots: int, seed: int) -> list[Spec]:
     if stage == "pilot":
         return [Spec(name="pilot_simple_0shot", instruction="simple", shots=0)]
     if stage == "zero":
-        return [Spec(f"zero_{i}_AB", i, 0) for i in ("simple", "detailed", "semantic")] + [
-            Spec("zero_detailed_01", "detailed", 0, label_style="01")]
+        return [
+            Spec(f"zero_{i}_{style}", i, 0, label_style=style)
+            for i in ("simple", "detailed", "semantic")
+            for style in ("AB", "01")
+        ]
     if stage == "shots":
         return [Spec(f"shots_{n}", instruction, n) for n in (0, 2, 4, 8)]
     if stage == "demo":
