@@ -12,52 +12,61 @@ import numpy as np
 from .data import unordered_pair_key
 
 LABELS = {0: "Non-paraphrase", 1: "Paraphrase"}
+
+from textwrap import dedent
+
 INSTRUCTIONS = {
-    "simple": "Determine whether the following two sentences express the same meaning.",
-    "detailed": (
-        "Your task is to determine whether two sentences are paraphrases."
-        "Two sentences are paraphrases if they communicate the same meaning,"
-        "even when they use different words, grammatical structures, or"
-        "expressions."
-
-        "Classify a pair as non-paraphrase if the sentences communicate"
-        "different facts, events, or relationships, even when they share"
-        "most of their vocabulary."
-
-        "Focus on the meaning of the complete sentences rather than"
-        "individual word similarities."
+    "simple": (
+        "Determine whether the following two sentences express the same meaning."
     ),
-    "semantic": (
-        "You are an expert in semantic equivalence and paraphrase detection."
 
-        "Your task is to determine whether two sentences express the same"
-        "factual meaning. Both sentences must describe equivalent facts,"
-        "events, entities, and relationships to be classified as paraphrases."
+    "detailed": dedent("""\
+        Your task is to determine whether two sentences are paraphrases.
 
-        "Pay particular attention to:"
+        Two sentences are paraphrases if they communicate the same meaning,
+        even when they use different words, grammatical structures, or
+        expressions.
 
-        "- Semantic roles: identify who performs each action and who"
-        "receives it. Reversing the subject and object may change"
-        "the meaning."
-        "- Word order and syntax: sentences may contain nearly identical"
-        "words but express different meanings because of their structure."
-        "- Negation and logical meaning: differences in negation,"
-        "quantifiers, or conditions can change what a sentence asserts."
-        "- Named entities, numbers, dates, and locations: determine whether"
-        "these details preserve the same factual information."
-        "- Linguistic variation: synonyms, passive constructions, and"
-        "grammatical reformulations can preserve meaning despite"
-        "differences in wording."
+        Classify a pair as non-paraphrase if the sentences communicate
+        different facts, events, or relationships, even when they share
+        most of their vocabulary.
 
-        "Do not assume that sentences are paraphrases simply because"
-        "they share most of their words. Conversely, do not assume that"
-        "different word orders or grammatical structures necessarily"
-        "imply different meanings."
+        Focus on the meaning of the complete sentences rather than
+        individual word similarities.
+    """).strip(),
 
-        "Base your classification on whether the complete meaning"
-        "of both sentences is equivalent."
-    ),
+    "semantic": dedent("""\
+        You are an expert in semantic equivalence and paraphrase detection.
+
+        Your task is to determine whether two sentences express the same
+        factual meaning. Both sentences must describe equivalent facts,
+        events, entities, and relationships to be classified as paraphrases.
+
+        Pay particular attention to:
+
+        - Semantic roles: identify who performs each action and who
+          receives it. Reversing the subject and object may change
+          the meaning.
+        - Word order and syntax: sentences may contain nearly identical
+          words but express different meanings because of their structure.
+        - Negation and logical meaning: differences in negation,
+          quantifiers, or conditions can change what a sentence asserts.
+        - Named entities, numbers, dates, and locations: determine whether
+          these details preserve the same factual information.
+        - Linguistic variation: synonyms, passive constructions, and
+          grammatical reformulations can preserve meaning despite
+          differences in wording.
+
+        Do not assume that sentences are paraphrases simply because
+        they share most of their words. Conversely, do not assume that
+        different word orders or grammatical structures necessarily
+        imply different meanings.
+
+        Base your classification on whether the complete meaning
+        of both sentences is equivalent.
+    """).strip(),
 }
+
 
 
 def valid_label_tokens(style: str) -> tuple[str, str]:
