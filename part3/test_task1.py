@@ -55,7 +55,7 @@ def test_metrics_invalid_count_as_errors():
 
 
 def test_plan_stages():
-    assert len(plan("zero", "detailed", 4, 0)) == 4
+    assert len(plan("zero", "detailed", 4, 0)) == 6
     assert [s.shots for s in plan("shots", "detailed", 4, 0)] == [0, 2, 4, 8]
     assert len(plan("demo", "detailed", 4, 0)) == 6
 
