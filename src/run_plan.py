@@ -34,7 +34,7 @@ class Spec:
     generation_seed: int = 42
 
 
-def plan(stage: str, instruction: str, shots: int, seed: int) -> list[Spec]:
+def plan(stage: str, instruction: str, shots: int, seed: int, label_style: str = "AB") -> list[Spec]:
     if stage == "pilot":
         return [Spec(name="pilot_simple_0shot", instruction="simple", shots=0)]
     if stage == "zero":
@@ -44,7 +44,15 @@ def plan(stage: str, instruction: str, shots: int, seed: int) -> list[Spec]:
             for style in ("AB", "01")
         ]
     if stage == "shots":
-        return [Spec(f"shots_{n}", instruction, n) for n in (0, 2, 4, 8)]
+        return [
+            Spec(
+                f"shots_{n}_{label_style}",
+                instruction,
+                n,
+                label_style=label_style,
+            )
+            for n in (0, 2, 4, 8)
+        ]
     if stage == "demo":
         return [Spec(f"demo_seed_{i}", instruction, shots, demo_seed=i) for i in (0, 1, 2)] + [
             Spec(f"demo_order_{order}", instruction, shots, demo_seed=0, demo_order=order)
@@ -151,6 +159,7 @@ def main():
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--frozen-final", action="store_true", help="Required for official test/validation evaluation")
+    parser.add_argument("--label-style", choices=["AB", "01"], default="AB")
     args = parser.parse_args()
 
     if args.split != "selection" and not (args.stage == "final" and args.frozen_final):
@@ -167,7 +176,7 @@ def main():
         parser.error(f"Missing {eval_path}. First run: python -m src.data --output part3/data")
     examples = fixed_eval_subset(read_jsonl(eval_path), args.limit or None, args.subset_seed)
     demo_pool = read_jsonl(root / "fit.jsonl")
-    specs = plan(args.stage, args.instruction, args.shots, args.seed)
+    specs = plan(args.stage, args.instruction, args.shots,args.seed, args.label_style)
 
     from .inference import Qwen35Generator
     print(f"Loading {args.model_id} on CUDA for {len(specs)} configurations", flush=True)
