@@ -45,11 +45,12 @@ from .prompts import build_messages, valid_label_tokens
 # all layers, "mlp" the feed-forward layers, "all" both. The same names cover Qwen2/3 and Llama.
 _MIXING = "q_proj|k_proj|v_proj|o_proj|in_proj_qkv|in_proj_z|out_proj"
 _MLP = "gate_proj|up_proj|down_proj"
+_TEXT = r"^(?!.*(?:visual|mtp))"        # never the vision tower or the multi-token-prediction head
 LORA_TARGETS = {
-    "qkvo": r"^(?!.*visual).*\.(q_proj|k_proj|v_proj|o_proj)$",   # exactly the tutorial's modules
-    "attn": rf"^(?!.*visual).*\.({_MIXING})$",
-    "mlp": rf"^(?!.*visual).*\.({_MLP})$",
-    "all": rf"^(?!.*visual).*\.({_MIXING}|{_MLP})$",
+    "qkvo": _TEXT + r".*\.(q_proj|k_proj|v_proj|o_proj)$",   # exactly the tutorial's modules
+    "attn": _TEXT + rf".*\.({_MIXING})$",
+    "mlp": _TEXT + rf".*\.({_MLP})$",
+    "all": _TEXT + rf".*\.({_MIXING}|{_MLP})$",
 }
 TRAIN_SUBSET_SEED = 1234          # the same training subset for every configuration of a stage
 
@@ -125,7 +126,7 @@ def load_model(model_id: str, mode: str):
     chat = tokenizer
     if multimodal:
         from transformers import AutoProcessor
-        chat = AutoProcessor.from_pretrained(model_id)
+        chat = check_chat_template(AutoProcessor.from_pretrained(model_id), tokenizer)
     if multimodal:
         auto = getattr(transformers, "AutoModelForMultimodalLM", None) or transformers.AutoModelForImageTextToText
     else:
@@ -143,12 +144,32 @@ def load_model(model_id: str, mode: str):
     else:
         kwargs["dtype"] = torch.bfloat16 if cuda else torch.float32
     from packaging.version import Version
-    if "dtype" in kwargs and Version(transformers.__version__) < Version("4.56"):
+    version = Version(transformers.__version__)
+    if "dtype" in kwargs and version < Version("4.56"):
         kwargs["torch_dtype"] = kwargs.pop("dtype")          # older name of the same argument
-    model = auto.from_pretrained(model_id, low_cpu_mem_usage=True, **kwargs)
+    if version < Version("5"):
+        kwargs["low_cpu_mem_usage"] = True                   # default (and removed) from transformers 5 on
+    model = auto.from_pretrained(model_id, **kwargs)
     if mode != "qlora":
         model.to("cuda" if cuda else "cpu")
     return model, tokenizer, chat
+
+
+def check_chat_template(processor, tokenizer):
+    """Task 1 renders prompts with the processor. Use it too, but check that it gives the same text as the
+    tokenizer's template (they are the same file for Qwen3.5); fall back to the tokenizer if it cannot render."""
+    probe = build_messages({"sentence1": "One.", "sentence2": "Two.", "label": 0}, [], "simple", "AB")
+    try:
+        a = _render(processor, probe, add_generation_prompt=True)
+    except Exception as e:                                     # noqa: BLE001
+        print(f"WARNING: the processor cannot render the chat template ({e!r}); using the tokenizer's", flush=True)
+        return tokenizer
+    try:
+        same = a == _render(tokenizer, probe, add_generation_prompt=True)
+    except Exception:                                          # noqa: BLE001
+        same = None
+    print(f"chat template: processor (as in Task 1); identical to the tokenizer's: {same}", flush=True)
+    return processor
 
 
 def load_finetuned(adapter_dir: str | Path, model_id: str = "Qwen/Qwen3.5-2B"):
@@ -253,9 +274,14 @@ def show_encoding(tokenizer, item: dict) -> None:
 
 
 def answer_token_ids(tokenizer, label_style: str) -> dict[int, list[int]]:
+    """Token ids of each answer ("A" and " A", ...). Only spellings that are ONE token count: Qwen splits digits
+    from a preceding space (" 0" = " " + "0"), and the shared " " must not be read as an answer."""
     out = {}
     for label, token in enumerate(valid_label_tokens(label_style)):
-        out[label] = sorted({tokenizer(v, add_special_tokens=False)["input_ids"][0] for v in (token, " " + token)})
+        ids = [tokenizer(v, add_special_tokens=False)["input_ids"] for v in (token, " " + token)]
+        out[label] = sorted({i[0] for i in ids if len(i) == 1})
+        if not out[label]:
+            raise RuntimeError(f"Answer {token!r} is not a single token for this tokenizer")
     if set(out[0]) & set(out[1]):
         raise RuntimeError("The two answer labels share a token")
     return out

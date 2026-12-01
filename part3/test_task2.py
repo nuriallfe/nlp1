@@ -29,9 +29,10 @@ def test_lora_targets_exclude_vision_and_cover_hybrid_layers():
     lin = "model.language_model.layers.0.linear_attn.in_proj_qkv"
     full = "model.language_model.layers.3.self_attn.q_proj"
     vis = "model.visual.blocks.0.attn.q_proj"
+    mtp = "mtp.layers.0.self_attn.q_proj"
     assert re.match(LORA_TARGETS["attn"], lin) and re.match(LORA_TARGETS["attn"], full)
     assert re.match(LORA_TARGETS["qkvo"], full) and not re.match(LORA_TARGETS["qkvo"], lin)
-    assert not any(re.match(t, vis) for t in LORA_TARGETS.values())
+    assert not any(re.match(t, vis) or re.match(t, mtp) for t in LORA_TARGETS.values())
 
 
 def test_prompt_fingerprint_tracks_the_prompt():
@@ -45,3 +46,19 @@ def test_collator_right_pads_and_masks():
     assert batch["input_ids"].tolist() == [[5, 6, 7], [8, 0, 0]]
     assert batch["attention_mask"].tolist() == [[1, 1, 1], [1, 0, 0]]
     assert batch["labels"].tolist() == [[-100, -100, 7], [8, -100, -100]]
+
+
+class _DigitSplittingTokenizer:
+    """Like Qwen: " A" is one token, but " 0" is " " + "0"."""
+    vocab = {"A": 1, " A": 2, "B": 3, " B": 4, "0": 5, "1": 6, " ": 7}
+
+    def __call__(self, text, add_special_tokens=False):
+        ids = [self.vocab[text]] if text in self.vocab else [self.vocab[" "], self.vocab[text.strip()]]
+        return {"input_ids": ids}
+
+
+def test_answer_tokens_ignore_a_shared_leading_space():
+    from src.finetune import answer_token_ids
+    tok = _DigitSplittingTokenizer()
+    assert answer_token_ids(tok, "AB") == {0: [1, 2], 1: [3, 4]}
+    assert answer_token_ids(tok, "01") == {0: [5], 1: [6]}
