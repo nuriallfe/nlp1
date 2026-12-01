@@ -1,0 +1,7 @@
+# Task 2 (fine-tuning): install on top of requirements-task1.txt, in the same environment.
+peft>=0.17
+bitsandbytes>=0.45        # only for --mode qlora (4-bit base model)
+# Recommended for speed with Qwen3.5 (linear-attention layers); without them Transformers falls back
+# to a much slower PyTorch implementation. Check the job log for a warning about this.
+flash-linear-attention
+causal-conv1d
