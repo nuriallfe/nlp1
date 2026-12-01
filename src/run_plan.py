@@ -77,9 +77,29 @@ def plan(stage: str, instruction: str, shots: int, seed: int, label_style: str =
         ]
 
     if stage == "decoding":
-        return [Spec("greedy", instruction, shots, demo_seed=seed)] + [
-            Spec(f"sample_{i}", instruction, shots, demo_seed=seed, strategy="sampling",
-                 generation_seed=i, temperature=0.7, top_p=0.9) for i in (0, 1, 2)]
+        return [
+            Spec(
+                f"greedy_{label_style}",
+                instruction,
+                shots,
+                label_style=label_style,
+                demo_seed=seed,
+            )
+        ] + [
+            Spec(
+                f"sample_{i}_{label_style}",
+                instruction,
+                shots,
+                label_style=label_style,
+                demo_seed=seed,
+                strategy="sampling",
+                generation_seed=i,
+                temperature=0.7,
+                top_p=0.9,
+            )
+            for i in (0, 1, 2)
+        ]
+
     if stage == "size":
         return [Spec("size_zero", instruction, 0), Spec("size_few", instruction, shots, demo_seed=seed)]
     if stage == "final":
