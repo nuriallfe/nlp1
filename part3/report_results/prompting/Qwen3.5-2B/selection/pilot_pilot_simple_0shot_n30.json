@@ -1,0 +1,79 @@
+{
+  "input_config": {
+    "model_id": "Qwen/Qwen3.5-2B",
+    "spec": {
+      "name": "pilot_simple_0shot",
+      "instruction": "simple",
+      "shots": 0,
+      "label_style": "AB",
+      "demo_seed": 0,
+      "demo_order": "shuffle",
+      "strategy": "greedy",
+      "temperature": 0.7,
+      "top_p": 0.9,
+      "generation_seed": 42
+    },
+    "eval_n": 30,
+    "eval_ids": [
+      "train:001490",
+      "train:004206",
+      "train:004947",
+      "train:007612",
+      "train:008092",
+      "train:008576",
+      "train:008596",
+      "train:011519",
+      "train:013623",
+      "train:014027",
+      "train:017268",
+      "train:017326",
+      "train:017789",
+      "train:018045",
+      "train:021946",
+      "train:022996",
+      "train:023036",
+      "train:023566",
+      "train:027088",
+      "train:031995",
+      "train:032194",
+      "train:033941",
+      "train:035098",
+      "train:036017",
+      "train:039561",
+      "train:041525",
+      "train:042195",
+      "train:042614",
+      "train:042635",
+      "train:044594"
+    ]
+  },
+  "metrics": {
+    "n": 30,
+    "invalid_count": 0,
+    "invalid_rate": 0.0,
+    "accuracy": 0.5666666666666667,
+    "macro_f1": 0.5542857142857143,
+    "class0_precision": 0.6111111111111112,
+    "class0_recall": 0.6470588235294118,
+    "class0_f1": 0.6285714285714286,
+    "class1_precision": 0.5,
+    "class1_recall": 0.46153846153846156,
+    "class1_f1": 0.48,
+    "confusion_0_1_invalid": [
+      [
+        11,
+        6,
+        0
+      ],
+      [
+        7,
+        6,
+        0
+      ]
+    ],
+    "accuracy_valid_only": 0.5666666666666667
+  },
+  "generation_seconds": 2.21,
+  "wall_seconds": 2.39,
+  "peak_vram_gib": 4.308
+}
