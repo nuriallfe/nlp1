@@ -1,7 +1,11 @@
 # Task 2 (fine-tuning): install on top of requirements-task1.txt, in the same environment.
 peft>=0.17
 bitsandbytes>=0.45        # only for --mode qlora (4-bit base model)
-# Recommended for speed with Qwen3.5 (linear-attention layers); without them Transformers falls back
-# to a much slower PyTorch implementation. Check the job log for a warning about this.
+# Recommended for speed with Qwen3.5 (linear-attention layers): Triton kernels for the gated delta rule,
+# pure Python (no compilation). Without it Transformers falls back to a much slower PyTorch implementation
+# and prints a warning in the job log.
 flash-linear-attention
-causal-conv1d
+# OPTIONAL, not installed by this file: causal-conv1d only speeds up the small convolution of the
+# linear-attention layers (PyTorch fallback otherwise). It compiles CUDA code, so it fails on a login node
+# without nvcc ("bare_metal_version is not defined"). Skip it, or build it inside a GPU job after
+# `module load CUDA/...`:  pip install causal-conv1d --no-build-isolation
