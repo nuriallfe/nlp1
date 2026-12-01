@@ -1,8 +1,9 @@
 #!/bin/bash
-# Copy the Task 2 (fine-tuning) results to part3/report_results/finetune/, ready to commit.
-# It does NOT touch git: commit and push part3/report_results/finetune/ yourself.
+# Copy the Project 3 results to part3/report_results/, ready to commit:
+#   Task 2 (fine-tuning)  part3/results/finetune/  -> part3/report_results/finetune/   (without adapters/checkpoints)
+#   Task 1 (prompting)    part3/results/prompting/ -> part3/report_results/prompting/  (without unfinished .partial files)
+# It does NOT touch git: commit and push part3/report_results/ yourself.
 # Works from any folder:   bash ~/nlp1/part3/scripts/save_results.sh
-# Adapters, full models and checkpoints are NOT copied (large; they stay on Snellius).
 set -euo pipefail
 
 if [ -n "${SLURM_JOB_ID:-}" ]; then
@@ -11,18 +12,24 @@ if [ -n "${SLURM_JOB_ID:-}" ]; then
 fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"     # repository root, wherever you run this from
 cd "$ROOT"
-SRC=part3/results/finetune
-DST=part3/report_results/finetune
 
-if [ ! -d "$SRC" ]; then
-    echo "Nothing to save: $ROOT/$SRC does not exist yet (no fine-tuning run has finished)." >&2
+copied=0
+if [ -d part3/results/finetune ]; then
+    mkdir -p part3/report_results/finetune
+    rsync -a --exclude adapter/ --exclude model/ --exclude checkpoints/ part3/results/finetune/ part3/report_results/finetune/
+    echo "Task 2 runs copied to part3/report_results/finetune:"
+    find part3/report_results/finetune -name metrics.json | sort | sed "s|^part3/report_results/finetune/||; s|/metrics.json$||; s|^|  |"
+    copied=1
+fi
+if [ -d part3/results/prompting ]; then
+    mkdir -p part3/report_results/prompting
+    rsync -a --exclude '*.partial.*' part3/results/prompting/ part3/report_results/prompting/
+    echo "Task 1 runs copied to part3/report_results/prompting: $(find part3/report_results/prompting -name '*.csv' | wc -l) result files"
+    copied=1
+fi
+if [ "$copied" = 0 ]; then
+    echo "Nothing to save: neither part3/results/finetune nor part3/results/prompting exists in $ROOT." >&2
     exit 1
 fi
-
-mkdir -p "$DST"
-rsync -a --exclude adapter/ --exclude model/ --exclude checkpoints/ "$SRC/" "$DST/"
-
-echo "Copied to $ROOT/$DST:"
-find "$DST" -name metrics.json | sort | sed "s|^$DST/||; s|/metrics.json$||; s|^|  |"
-echo "Size: $(du -sh "$DST" | cut -f1)"
-echo "Now commit and push $DST yourself."
+echo "Size: $(du -sh part3/report_results | cut -f1)"
+echo "Now commit and push part3/report_results/ yourself."

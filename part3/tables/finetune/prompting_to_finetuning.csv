@@ -1,0 +1,5 @@
+,accuracy,invalid rate,predicted paraphrase rate,agreement with Task 1
+"untuned, Task 1 rule",0.7671260640453993,0.0,0.33340089177138227,
+"untuned, answer-token rule",0.7709768950141873,0.0,0.35387109850020265,
+"fine-tuned reference, Task 1 rule",0.94223753546818,0.0,0.4424402107823267,
+"fine-tuned reference, answer-token rule",0.9410214835832995,0.0,0.44811511957843536,
