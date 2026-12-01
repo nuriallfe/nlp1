@@ -24,7 +24,15 @@ checkpoints/
 !part2/results/*.pt
 
 # Trained data of embedded models
-*.logpart2/embed_pretrain_data/
+*.log
+part2/embed_pretrain_data/
 
 # Pretrained embedding archives
 /part2/embed_pretrain_data/*.zip
+
+# NLP1 Project 3 - Local experiment outputs
+/part3/logs/
+/part3/results/
+
+# Keep shared experiment summaries and final predictions
+!/part3/report_results/
