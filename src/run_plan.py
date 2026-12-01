@@ -120,7 +120,23 @@ def plan(stage: str, instruction: str, shots: int, seed: int, label_style: str =
         ]
 
     if stage == "final":
-        return [Spec("final_zero", instruction, 0), Spec("final_few", instruction, shots, demo_seed=seed)]
+        return [
+            Spec(
+                f"final_zero_{label_style}",
+                instruction,
+                0,
+                label_style=label_style,
+            ),
+            Spec(
+                f"final_few_{shots}_neg_first_{label_style}",
+                instruction,
+                shots,
+                label_style=label_style,
+                demo_seed=seed,
+                demo_order="neg_first",
+            ),
+        ]
+
     raise ValueError(f"Unknown stage: {stage}")
 
 
