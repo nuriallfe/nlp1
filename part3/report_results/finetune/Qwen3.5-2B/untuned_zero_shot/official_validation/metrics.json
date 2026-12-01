@@ -1,0 +1,42 @@
+{
+  "status": "ok",
+  "n": 8000,
+  "invalid_count": 0,
+  "invalid_rate": 0.0,
+  "accuracy": 0.770875,
+  "macro_f1": 0.7603175850839474,
+  "class0_precision": 0.7518206209275584,
+  "class0_recall": 0.8793992378390495,
+  "class0_f1": 0.810620931914454,
+  "class1_precision": 0.8066139468008627,
+  "class1_recall": 0.6340774230008477,
+  "class1_f1": 0.7100142382534409,
+  "confusion_0_1_invalid": [
+    [
+      3923,
+      538,
+      0
+    ],
+    [
+      1295,
+      2244,
+      0
+    ]
+  ],
+  "accuracy_valid_only": 0.770875,
+  "greedy_accuracy": 0.76625,
+  "greedy_macro_f1": 0.7534916523309539,
+  "greedy_invalid_rate": 0.0,
+  "eval_minutes": 1.71,
+  "eval_peak_gib": 7.461,
+  "mean_answer_mass": 0.9924368799254298,
+  "train_minutes": 0.0,
+  "train_peak_gib": null,
+  "trainable_params": 0,
+  "total_params": 2213241664,
+  "trainable_pct": 0.0,
+  "n_train": 0,
+  "optimizer_steps": 0,
+  "best_eval_loss": null,
+  "final_train_loss": null
+}

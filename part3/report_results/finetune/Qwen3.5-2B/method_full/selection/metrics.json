@@ -1,0 +1,12 @@
+{
+  "status": "out_of_memory",
+  "train_minutes": NaN,
+  "train_peak_gib": 30.751,
+  "trainable_params": 1881825088,
+  "total_params": 2213241664,
+  "trainable_pct": 85.02573933110271,
+  "n_train": 8000,
+  "optimizer_steps": 250,
+  "best_eval_loss": null,
+  "final_train_loss": null
+}
