@@ -53,10 +53,29 @@ def plan(stage: str, instruction: str, shots: int, seed: int, label_style: str =
             )
             for n in (0, 2, 4, 8)
         ]
+    
     if stage == "demo":
-        return [Spec(f"demo_seed_{i}", instruction, shots, demo_seed=i) for i in (0, 1, 2)] + [
-            Spec(f"demo_order_{order}", instruction, shots, demo_seed=0, demo_order=order)
-            for order in ("pos_first", "neg_first", "reverse")]
+        return [
+            Spec(
+                f"demo_seed_{i}_{label_style}",
+                instruction,
+                shots,
+                label_style=label_style,
+                demo_seed=i,
+            )
+            for i in (0, 1, 2)
+        ] + [
+            Spec(
+                f"demo_order_{order}_{label_style}",
+                instruction,
+                shots,
+                label_style=label_style,
+                demo_seed=0,
+                demo_order=order,
+            )
+            for order in ("pos_first", "neg_first", "reverse")
+        ]
+
     if stage == "decoding":
         return [Spec("greedy", instruction, shots, demo_seed=seed)] + [
             Spec(f"sample_{i}", instruction, shots, demo_seed=seed, strategy="sampling",
