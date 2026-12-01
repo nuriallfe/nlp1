@@ -1,5 +1,6 @@
 """Model-free checks of src.finetune (run from the repo root: python -m pytest part3/test_task2.py)."""
 import re
+from dataclasses import replace
 
 from src.finetune import LORA_TARGETS, FTConfig, PadCollator, plan, prompt_fingerprint
 
@@ -18,6 +19,11 @@ def test_stages_match_the_notebook():
         diff = {k for k in ref.__dataclass_fields__ if k != "name" and getattr(c, k) != getattr(ref, k)}
         assert len(diff) == 1, (c.name, diff)
     assert plan("untuned", base, 8000)[0].mode == "none"
+    final = plan("final", base, 8000)[0]
+    seeds = plan("final_seeds", base, 8000)
+    assert [c.name for c in seeds] == ["final_seed1", "final_seed2"]
+    for c in seeds:     # identical to the final model except for the seed
+        assert replace(c, name="final", seed=final.seed) == final
 
 
 def test_reference_is_the_tutorial_lora():

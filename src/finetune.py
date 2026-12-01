@@ -20,6 +20,7 @@ Usage (one model load per configuration, results reused when they already exist)
   python -m src.finetune --stage methods --instruction detailed --label-style AB --r 16 --targets attn
   python -m src.finetune --stage data    --instruction detailed --label-style AB --r 16 --targets attn
   python -m src.finetune --stage final   --instruction detailed --label-style AB --r 16 --targets attn --frozen-final
+  python -m src.finetune --stage final_seeds ... --frozen-final       # same configuration, seeds 1 and 2
 --instruction and --label-style are required (except for the pilot) and must be the choice of Task 1 E1.
 Outputs: part3/results/finetune/<model>/<run>/<split>/{config.json, metrics.json, predictions.csv,
 log_history.json} and, for the final model, adapter/.
@@ -106,6 +107,8 @@ def plan(stage: str, base: FTConfig, search_size: int) -> list[FTConfig]:
                 replace(base, name="data_all", train_size=None)]
     if stage == "final":
         return [replace(base, name="final", train_size=None)]
+    if stage == "final_seeds":  # the frozen final configuration with two more seeds: uncertainty of the test result
+        return [replace(base, name=f"final_seed{s}", train_size=None, seed=s) for s in (1, 2)]
     raise ValueError(f"Unknown stage {stage}")
 
 
@@ -505,7 +508,7 @@ def run_config(cfg: FTConfig, args, data: dict, eval_splits: list[str]) -> dict:
 
 def main():
     p = argparse.ArgumentParser(description="Project 3 Task 2: fine-tuning Qwen3.5 on PAWS")
-    p.add_argument("--stage", required=True, choices=["pilot", "untuned", "seeds", "search", "methods", "data", "final"])
+    p.add_argument("--stage", required=True, choices=["pilot", "untuned", "seeds", "search", "methods", "data", "final", "final_seeds"])
     p.add_argument("--model-id", default="Qwen/Qwen3.5-2B")
     p.add_argument("--data-dir", default="part3/data")
     p.add_argument("--output-dir", default="part3/results/finetune")
@@ -535,10 +538,10 @@ def main():
     p.add_argument("--overwrite", action="store_true")
     args = p.parse_args()
 
-    if args.stage == "final" and not args.frozen_final:
+    if args.stage in ("final", "final_seeds") and not args.frozen_final:
         p.error("The official splits are used only for the frozen final model: add --frozen-final")
-    if args.frozen_final and args.stage not in ("final", "untuned"):
-        p.error("--frozen-final only applies to --stage final or untuned")
+    if args.frozen_final and args.stage not in ("final", "final_seeds", "untuned"):
+        p.error("--frozen-final only applies to --stage final, final_seeds or untuned")
     if args.instruction is None or args.label_style is None:
         if args.stage != "pilot":
             p.error("Pass --instruction and --label-style as chosen in Task 1 E1 (part3/1_prompting.ipynb); "

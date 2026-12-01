@@ -38,10 +38,24 @@ and run them locally from `part3/`.
 
 ## What is in git
 
-See [`.gitignore`](.gitignore). Results that are small and needed for the analysis (`*.json`, `*.csv`, figures,
-tables) are committed. Datasets (`data/`), virtual environments, caches, Slurm logs (`part3/logs/`), training
-checkpoints and full fine-tuned models are not. Of the LoRA adapters only the **final** one
-(`part3/results/finetune/<model>/final/adapter/`, a few MB) is committed, so later tasks can load it.
+See [`.gitignore`](.gitignore). Datasets (`data/`), virtual environments and caches are not committed. For
+Project 3, the raw outputs of the jobs (`part3/results/`, `part3/logs/`) stay on Snellius and are **not** in git;
+what the group shares goes to **`part3/report_results/`**, which is committed: `task1_summary.csv` and the Task 1
+final predictions on the official test (`predictions/qwen_*.csv`). For Task 2, copy the results of every
+configuration there after each stage, without the adapters (run on Snellius, from the repository root):
+
+```bash
+rsync -av --exclude adapter/ --exclude model/ --exclude checkpoints/ part3/results/finetune/ part3/report_results/finetune/
+git add part3/report_results/finetune && git commit -m "Task 2 results" && git push
+```
+
+`2_fine_tuning.ipynb` reads `part3/results/finetune/` if it exists and `part3/report_results/finetune/` otherwise.
+The final LoRA adapter (`part3/results/finetune/Qwen3.5-2B/final/adapter/`, 12–47 MiB) is used directly on
+Snellius by later tasks; copy it to `part3/report_results/` only if someone needs it outside the cluster.
+
+To run the analysis notebooks locally, copy `part3/results/` back from Snellius (e.g.
+`scp -r <user>@snellius.surf.nl:<repo>/part3/results part3/`); without it, `2_fine_tuning.ipynb` still compares
+the final model with the Task 1 predictions in `report_results/`.
 
 ---
 
@@ -111,32 +125,39 @@ the final model uses all of `fit`.
 | `methods` | LoRA, QLoRA, full fine-tuning; gradient checkpointing; micro-batches | resources |
 | `data` | 100, 500, 1k, 5k, 20k pairs and all of `fit` | data efficiency vs prompting |
 | `final` | chosen configuration on all of `fit` → official validation and test, adapter saved | final evaluation |
+| `final_seeds` | the same final configuration with seeds 1 and 2 (official splits) | uncertainty of the final result |
 
 ### How to run (Snellius, from the repository root)
 
 ```bash
-# 0. Task 1 E1 with the CURRENT src/prompts.py (add --overwrite if older results exist)
-sbatch part3/scripts/run_prompting.sbatch --stage zero --limit 500
-#    -> choose instruction + label style in 1_prompting.ipynb; below: detailed / AB as an example
-P="--instruction detailed --label-style AB"
+# 0. Task 1 E1 chose the prompt: semantic instruction, 0/1 labels (best macro-F1 on selection,
+#    part3/report_results/task1_summary.csv). The semantic prompt is the longest (~370 tokens), so micro-batches
+#    of 8 with 4 accumulation steps keep the effective batch of 32 within the 40 GB of the A100.
+P="--instruction semantic --label-style 01 --batch-size 8 --grad-accum 4"
 
-# 1. pilot (can run in parallel with step 0): read part3/logs/ before anything else
-sbatch part3/scripts/run_finetune.sbatch --stage pilot
+# 1. pilot with that prompt: check memory and time in part3/logs/ before anything else
+sbatch part3/scripts/run_finetune.sbatch --stage pilot $P --overwrite
 
 # 2. step 0 and training noise
 sbatch part3/scripts/run_finetune.sbatch --stage untuned $P
 sbatch part3/scripts/run_finetune.sbatch --stage seeds   $P
 
 # 3. hyper-parameters, one at a time
-sbatch --time=08:00:00 part3/scripts/run_finetune.sbatch --stage search $P
+sbatch --time=06:00:00 part3/scripts/run_finetune.sbatch --stage search $P
 #    choose r / targets / lr / loss in 2_fine_tuning.ipynb (section 3), then pass them on, e.g.:
 C="$P --r 16 --targets all"
 
 # 4. resources, data efficiency, final model (evaluated once on the official splits)
 sbatch part3/scripts/run_finetune.sbatch --stage methods $C
-sbatch --time=08:00:00 part3/scripts/run_finetune.sbatch --stage data $C
+sbatch --time=06:00:00 part3/scripts/run_finetune.sbatch --stage data $C
 sbatch part3/scripts/run_finetune.sbatch --stage final --frozen-final $C
 sbatch part3/scripts/run_finetune.sbatch --stage untuned --frozen-final $P     # untuned model on the official splits
+
+# 5. extras: the final model with two more seeds, and the same configuration on the 0.8B model
+sbatch part3/scripts/run_finetune.sbatch --stage final_seeds --frozen-final $C
+M="--model-id Qwen/Qwen3.5-0.8B"
+sbatch part3/scripts/run_finetune.sbatch --stage untuned --frozen-final $M $P
+sbatch part3/scripts/run_finetune.sbatch --stage final   --frozen-final $M $C
 ```
 
 Finished configurations are reused (a mismatching configuration or prompt is refused; `--overwrite` to redo), so a
@@ -153,8 +174,9 @@ job that hits its time limit can be resubmitted. `--only <names>` runs some conf
 - The result line: `answer mass` should be clearly above 0 (it is ~1 once trained). A mass near 0 means the
   answer is not read at the right position.
 - Time per configuration and peak memory: recompute the time limits of the larger stages from them. Without
-  `flash-linear-attention` and `causal-conv1d` (see `requirements-task2.txt`) Transformers uses a slow fallback for
-  the linear-attention layers and prints a warning.
+  `flash-linear-attention` Transformers uses a slow fallback for the linear-attention layers and prints a warning.
+  A warning about `causal-conv1d` alone is expected and harmless: it is optional (it needs CUDA compilation, see
+  `requirements-task2.txt`) and only speeds up a small convolution.
 
 ### Using the fine-tuned model in later tasks (OOD, paraphrases, stress tests)
 
