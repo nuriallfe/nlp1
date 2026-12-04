@@ -30,14 +30,14 @@ mkdir -p part3/logs
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
 
 echo "== $(date) paraphrase"
-python -m src.robustness paraphrase          # --paraphraser <model> to use a different rewriter
+python -m part3.robustness paraphrase          # --paraphraser <model> to use a different rewriter
 
 echo "== $(date) verify (aborts the job if a frozen system is not reproduced)"
-python -m src.robustness verify
+python -m part3.robustness verify
 # If an adapter is not found automatically, add:  --adapter ft_2b=<dir> --adapter ft_08b=<dir>
 # (find them with: find part3/results -name adapter_config.json)
 
 echo "== $(date) run"
-python -m src.robustness run
+python -m part3.robustness run
 
 echo "== $(date) done; copy part3/results/robustness to part3/report_results/robustness for the notebook"
