@@ -310,10 +310,11 @@ class Bundle:
 
     def render(self, chat):
         try:
-            return self.processor.apply_chat_template(chat, tokenize=False, add_generation_prompt=True,
-                                                      enable_thinking=False)
+            out = self.processor.apply_chat_template(chat, tokenize=False, add_generation_prompt=True,
+                                                     enable_thinking=False)
         except TypeError:
-            return self.processor.apply_chat_template(chat, tokenize=False, add_generation_prompt=True)
+            out = self.processor.apply_chat_template(chat, tokenize=False, add_generation_prompt=True)
+        return out[0] if isinstance(out, list) else out   # some versions return a one-element list
 
     def encode(self, chats, padding_side):
         self.tokenizer.padding_side = padding_side
