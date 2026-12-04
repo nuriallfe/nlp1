@@ -6,12 +6,8 @@ Run from the repo root, in this order:
     python -m src.robustness paraphrase   # GPU job: LLM rewrites one sentence per pair (para_s1, para_s2)
     python -m src.robustness verify       # GPU job: aborts (exit 1) if a frozen system is not reproduced
     python -m src.robustness run          # GPU job: every system on every condition, resumable
+    python -m src.robustness matrix       # CPU, no GPU: rebuilds accuracy_matrix.json from the saved CSVs
 
-Outputs: part3/results/robustness/<system>/<condition>.csv (+ .json with metrics, time, VRAM).
-Copy that directory to part3/report_results/robustness/ for the notebook.
-
-Nothing is trained or re-prompted: the systems are exactly those of Tasks 1 and 2 (see SYSTEMS).
-Projects 1-2 (P1 logistic, P2 GRU) are NOT run here: feed them the same .jsonl files with their own pipelines.
 """
 from __future__ import annotations
 
@@ -387,6 +383,101 @@ def find_adapter(tag, run="final", root=Path("part3") / "results" / "finetune", 
     return hits[0]
 
 
+# ----------------------------------------------------------------------------- accuracy / confusion matrix (CPU only)
+MATRIX_FILE = "accuracy_matrix.json"
+
+# Column order and labels of the notebook heatmap: domain shift, paraphrases, stress tests.
+CONDITION_LABELS = {
+    "clean": "PAWS-Wiki (clean)",
+    "ood_mrpc": "MRPC (news)",
+    "ood_qqp": "QQP (questions)",
+    "ood_handwritten": "Handwritten pairs",
+    "para_s1": "Paraphrase sentence 1",
+    "para_s2": "Paraphrase sentence 2",
+    "swap_order": "Swapped order",
+    "typos_5": "Typos 5%",
+    "typos_15": "Typos 15%",
+    "identical": "Identical pairs",
+}
+# Row order and labels (same names as the comparison tables of the notebook).
+MODEL_LABELS = {
+    "prompt_08b_zero": "Qwen3.5-0.8B prompt 0-shot",
+    "prompt_2b_zero": "Qwen3.5-2B prompt 0-shot",
+    "prompt_2b_few8": "Qwen3.5-2B prompt 8-shot",
+    "ft_08b": "Qwen3.5-0.8B + LoRA",
+    "ft_2b": "Qwen3.5-2B + LoRA",
+}
+
+
+def confusion_counts(labels, preds):
+    """Rows = true label, columns = prediction. `invalid` = outputs that are neither 0 nor 1 (counted as errors)."""
+    y, p = np.asarray(labels, dtype=int), np.asarray(preds, dtype=int)
+    return {"tn": int(((y == 0) & (p == 0)).sum()), "fp": int(((y == 0) & (p == 1)).sum()),
+            "fn": int(((y == 1) & (p == 0)).sum()), "tp": int(((y == 1) & (p == 1)).sum()),
+            "invalid": int(((p != 0) & (p != 1)).sum())}
+
+
+def read_prediction_csv(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    return [int(float(r["label"])) for r in rows], [int(float(r["prediction"])) for r in rows]
+
+
+def build_matrix(root):
+    """Aggregate <root>/<system>/<condition>.csv into the structure read by the notebook.
+
+    Any folder under `root` with CSVs (columns `label`, `prediction`) becomes a row, so the predictions of
+    Projects 1-2 can be added by dropping e.g. <root>/P2 GRU/<condition>.csv. Only conditions available for
+    EVERY model are kept, so that the matrix is complete (the notebook rejects missing values)."""
+    root = Path(root)
+    cells, instr = {}, {}
+    for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        label = MODEL_LABELS.get(d.name, d.name)
+        for c in CONDITION_LABELS:
+            if (d / f"{c}.csv").exists():
+                y, pred = read_prediction_csv(d / f"{c}.csv")
+                cells.setdefault(label, {})[c] = {"n": len(y), **confusion_counts(y, pred)}
+        for f in sorted(d.glob("instr_*.csv")):
+            y, pred = read_prediction_csv(f)
+            instr.setdefault(label, {})[f.stem[len("instr_"):]] = round(100 * float(np.mean(np.asarray(pred) == np.asarray(y))), 2)
+    if not cells:
+        raise FileNotFoundError(f"no <system>/<condition>.csv predictions found under {root}: run `run` first")
+    order = {l: i for i, l in enumerate(MODEL_LABELS.values())}
+    models = sorted(cells, key=lambda m: (order.get(m, len(order)), m))
+    conditions = [c for c in CONDITION_LABELS if all(c in cells[m] for m in models)]
+    for c in CONDITION_LABELS:
+        gone = [m for m in models if c not in cells[m]]
+        if gone and len(gone) < len(models):
+            print(f"WARNING: condition {c!r} left out of the matrix, missing for: {gone}")
+    if not conditions:
+        raise ValueError("no condition is available for every model; check the CSVs under " + str(root))
+    cell = lambda m, c: cells[m][c]
+    out = {
+        "models": models,
+        "conditions": [CONDITION_LABELS[c] for c in conditions],
+        "accuracy": [[round(100 * (cell(m, c)["tn"] + cell(m, c)["tp"]) / cell(m, c)["n"], 2) for c in conditions]
+                     for m in models],
+        "condition_ids": conditions,
+        "n": [[cell(m, c)["n"] for c in conditions] for m in models],
+        # confusion[i][j] belongs to models[i] x conditions[j]; rows of the 2x2 = true label, columns = prediction
+        "confusion": [[{k: cell(m, c)[k] for k in ("tn", "fp", "fn", "tp", "invalid")} for c in conditions]
+                      for m in models],
+        # accuracy (%) under each paraphrase of the instruction (semantic-instruction systems only); not in the heatmap
+        "instruction_variants": instr,
+    }
+    return out
+
+
+def write_matrix(root, *dests):
+    result = build_matrix(root)
+    for dest in dests:
+        dest = Path(dest)
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / MATRIX_FILE).write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"matrix {len(result['models'])} models x {len(result['conditions'])} conditions -> {dest / MATRIX_FILE}")
+    return result
+
+
 # ----------------------------------------------------------------------------- orchestration
 def _available():
     return {c for c in CORE_CONDITIONS if (ROB_DIR / f"{c}.jsonl").exists()}
@@ -536,6 +627,16 @@ def cmd_run(args):
         del bundle, cache
         import torch
         torch.cuda.empty_cache()
+    try:
+        cmd_matrix(args)                                      # the predictions are already on disk: never lose them
+    except Exception as err:
+        print(f"WARNING: accuracy_matrix.json not written ({type(err).__name__}: {err}); "
+              "fix it and run `python -m src.robustness matrix` (no GPU needed)")
+
+
+def cmd_matrix(args):
+    """Rebuild accuracy_matrix.json from the CSVs already on disk (no model, no GPU)."""
+    write_matrix(args.out, args.out, args.report_dir)
 
 
 def main(argv=None):
@@ -555,9 +656,14 @@ def main(argv=None):
             q.add_argument("--threshold", type=float, default=0.97)
         else:
             q.add_argument("--conditions", nargs="*", default=[])
-            q.add_argument("--out", default=str(OUT_DIR))
+    for name in ("run", "matrix"):
+        q = sub.choices[name] if name in sub.choices else sub.add_parser(name)
+        q.add_argument("--out", default=str(OUT_DIR))
+        q.add_argument("--report-dir", default=str(REPORT_DIR / "robustness"),
+                        help="second copy of accuracy_matrix.json, where the notebook reads it")
     args = p.parse_args(argv)
-    {"build": cmd_build, "paraphrase": cmd_paraphrase, "verify": cmd_verify, "run": cmd_run}[args.cmd](args)
+    {"build": cmd_build, "paraphrase": cmd_paraphrase, "verify": cmd_verify, "run": cmd_run,
+        "matrix": cmd_matrix}[args.cmd](args)
 
 
 if __name__ == "__main__":
