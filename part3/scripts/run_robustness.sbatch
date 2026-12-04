@@ -47,15 +47,29 @@ if [ ! -f part3/data/robustness/clean.jsonl ]; then
     exit 1
 fi
 
-echo "== $(date) paraphrase"
-python -m src.robustness paraphrase          # --paraphraser <model> to use a different rewriter
+# Steps to run (default: all three). To skip finished ones without editing this file, e.g.:
+#     sbatch --export=ALL,STEPS=run part3/scripts/run_robustness.sbatch
+#     sbatch --export=ALL,STEPS=verify,VERIFY_THRESHOLD=0.95 part3/scripts/run_robustness.sbatch
+# STEPS is a list separated by ':' (paraphrase:verify:run). Re-running `paraphrase` regenerates the paraphrases.
+STEPS="${STEPS:-paraphrase:verify:run}"
+VERIFY_THRESHOLD="${VERIFY_THRESHOLD:-0.97}"
+has_step() { [[ ":$STEPS:" == *":$1:"* ]]; }
 
-echo "== $(date) verify (aborts the job if a frozen system is not reproduced)"
-python -m src.robustness verify
-# If an adapter is not found automatically, add:  --adapter ft_2b=<dir> --adapter ft_08b=<dir>
-# (find them with: find part3/results -name adapter_config.json)
+if has_step paraphrase; then
+    echo "== $(date) paraphrase"
+    python -m src.robustness paraphrase          # --paraphraser <model> to use a different rewriter
+fi
 
-echo "== $(date) run"
-python -m src.robustness run
+if has_step verify; then
+    echo "== $(date) verify (aborts the job if a frozen system is not reproduced; threshold $VERIFY_THRESHOLD)"
+    python -m src.robustness verify --threshold "$VERIFY_THRESHOLD"
+    # If an adapter is not found automatically, add:  --adapter ft_2b=<dir> --adapter ft_08b=<dir>
+    # (find them with: find part3/results -name adapter_config.json)
+fi
+
+if has_step run; then
+    echo "== $(date) run"
+    python -m src.robustness run
+fi
 
 echo "== $(date) done; copy part3/results/robustness to part3/report_results/robustness for the notebook"
