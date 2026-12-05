@@ -122,7 +122,7 @@ echo "== $(date) verify (aborts the job if a frozen system is not reproduced)"
 if [[ "${SKIP_VERIFY:-0}" == "1" ]]; then
     echo "verify skipped"
 else
-    python -m src.robustness verify ${ADAPTERS[@]+"${ADAPTERS[@]}"}
+    python -m src.robustness verify --threshold "${VERIFY_THRESHOLD:-0.95}" ${ADAPTERS[@]+"${ADAPTERS[@]}"}
 fi
 
 echo "== $(date) run (writes accuracy_matrix.json at the end)"

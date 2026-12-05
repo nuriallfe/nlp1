@@ -123,8 +123,14 @@ def to_pairs(records, prefix, c1, c2, n=1000, seed=0):
 def load_glue_pairs():
     """MRPC (news) and QQP (questions). Needs network access or a local Hugging Face cache."""
     from datasets import concatenate_datasets, load_dataset
-    mrpc = concatenate_datasets([load_dataset("glue", "mrpc", split=s) for s in ("validation", "test")])
-    qqp = load_dataset("glue", "qqp", split="validation")
+
+    def glue(config, split):                                  # recent `datasets` need the full id nyu-mll/glue
+        try:
+            return load_dataset("nyu-mll/glue", config, split=split)
+        except Exception:
+            return load_dataset("glue", config, split=split)  # older versions / local caches
+    mrpc = concatenate_datasets([glue("mrpc", s) for s in ("validation", "test")])
+    qqp = glue("qqp", "validation")
     return {"ood_mrpc": to_pairs(list(mrpc), "mrpc", "sentence1", "sentence2"),
             "ood_qqp": to_pairs(list(qqp), "qqp", "question1", "question2")}
 
