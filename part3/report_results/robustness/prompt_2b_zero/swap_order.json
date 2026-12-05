@@ -1,0 +1,33 @@
+{
+ "system": "prompt_2b_zero",
+ "condition": "swap_order",
+ "n": 2000,
+ "seconds": 23.48,
+ "peak_vram_gib": 5.76,
+ "metrics": {
+  "n": 2000,
+  "invalid_count": 0,
+  "invalid_rate": 0.0,
+  "accuracy": 0.762,
+  "macro_f1": 0.750799953091756,
+  "class0_precision": 0.7301349325337332,
+  "class0_recall": 0.8935779816513761,
+  "class0_f1": 0.8036303630363036,
+  "class1_precision": 0.8258258258258259,
+  "class1_recall": 0.6043956043956044,
+  "class1_f1": 0.6979695431472082,
+  "confusion_0_1_invalid": [
+   [
+    974,
+    116,
+    0
+   ],
+   [
+    360,
+    550,
+    0
+   ]
+  ],
+  "accuracy_valid_only": 0.762
+ }
+}

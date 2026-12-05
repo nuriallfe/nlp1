@@ -1,0 +1,33 @@
+{
+ "system": "ft_2b",
+ "condition": "identical",
+ "n": 2000,
+ "seconds": 17.22,
+ "peak_vram_gib": 5.93,
+ "metrics": {
+  "n": 2000,
+  "invalid_count": 0,
+  "invalid_rate": 0.0,
+  "accuracy": 1.0,
+  "macro_f1": 0.5,
+  "class0_precision": 0.0,
+  "class0_recall": 0.0,
+  "class0_f1": 0.0,
+  "class1_precision": 1.0,
+  "class1_recall": 1.0,
+  "class1_f1": 1.0,
+  "confusion_0_1_invalid": [
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    2000,
+    0
+   ]
+  ],
+  "accuracy_valid_only": 1.0
+ }
+}

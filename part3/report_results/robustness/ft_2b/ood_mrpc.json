@@ -1,0 +1,33 @@
+{
+ "system": "ft_2b",
+ "condition": "ood_mrpc",
+ "n": 1000,
+ "seconds": 15.84,
+ "peak_vram_gib": 5.94,
+ "metrics": {
+  "n": 1000,
+  "invalid_count": 0,
+  "invalid_rate": 0.0,
+  "accuracy": 0.699,
+  "macro_f1": 0.6982150573642043,
+  "class0_precision": 0.6805807622504537,
+  "class0_recall": 0.75,
+  "class0_f1": 0.7136060894386299,
+  "class1_precision": 0.7216035634743875,
+  "class1_recall": 0.648,
+  "class1_f1": 0.6828240252897787,
+  "confusion_0_1_invalid": [
+   [
+    375,
+    125,
+    0
+   ],
+   [
+    176,
+    324,
+    0
+   ]
+  ],
+  "accuracy_valid_only": 0.699
+ }
+}

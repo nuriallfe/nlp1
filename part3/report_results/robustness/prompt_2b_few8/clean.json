@@ -1,0 +1,33 @@
+{
+ "system": "prompt_2b_few8",
+ "condition": "clean",
+ "n": 2000,
+ "seconds": 58.77,
+ "peak_vram_gib": 5.75,
+ "metrics": {
+  "n": 2000,
+  "invalid_count": 0,
+  "invalid_rate": 0.0,
+  "accuracy": 0.7655,
+  "macro_f1": 0.7583938185908488,
+  "class0_precision": 0.74780526735834,
+  "class0_recall": 0.8596330275229358,
+  "class0_f1": 0.7998292787025182,
+  "class1_precision": 0.7951807228915663,
+  "class1_recall": 0.6527472527472528,
+  "class1_f1": 0.7169583584791792,
+  "confusion_0_1_invalid": [
+   [
+    937,
+    153,
+    0
+   ],
+   [
+    316,
+    594,
+    0
+   ]
+  ],
+  "accuracy_valid_only": 0.7655
+ }
+}
