@@ -1,99 +1,127 @@
 #!/bin/bash
-<<<<<<< HEAD
-# Time: extrapolated from the Task 1 pilot (30 pairs in 2.2 s) it is roughly 2-3 h in total; 4 h leaves margin.
-=======
->>>>>>> 44b1306cf00f794ec9d2aafe13eb88b5178b6c3f
+# Robustness job: paraphrase -> verify -> run -> accuracy_matrix.json (read by 3_comparisons_and_robustness.ipynb).
+# Submit FROM THE REPO ROOT (the folder that contains src/ and part3/):
+#     mkdir -p part3/logs && sbatch part3/scripts/run_robustness.sbatch
+# Time: ~2-3 h estimated from the Task 1 pilot; 4 h leaves margin. `run` is resumable: if it times out, resubmit.
 #SBATCH --job-name=nlp1-robust
-#SBATCH --account=gpuuva085
 #SBATCH --partition=gpu_a100
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=18
-#SBATCH --mem=48G
 #SBATCH --time=04:00:00
 #SBATCH --output=part3/logs/robustness_%j.out
-#SBATCH --error=part3/logs/robustness_%j.err
-set -euo pipefail
+# (copy --account=... here if part3/scripts/run_finetune.sbatch has it)
 
-# Task 4 robustness runs on Snellius (one A100). Same environment, data and model cache as Tasks 1 and 2.
-#
-# BEFORE submitting, once, on the LOGIN node (compute nodes have no internet; GLUE is downloaded there),
-# from the repository root, with the venv active and the same HF cache:
-#     source ~/venvs/nlp1-p3/bin/activate
-#     export HF_HOME=/scratch-shared/$USER/nlp1_hf_cache
-#     python -m src.robustness build
-# Check that it prints "ood_mrpc: 1000 pairs" and "ood_qqp: 1000 pairs".
-# If you have them, put in part3/data/robustness/ and run `build` again so they are validated:
-#     handwritten.jsonl                (hand-written OOD pairs: example_id, sentence1, sentence2, label)
-#     instruction_paraphrases.json     ({"original": "<exact semantic instruction>", "para_1": "...", ...})
-#
-# Submit from the repository root:   sbatch part3/scripts/run_robustness.sbatch
-# Safe to resubmit: finished conditions are reused, so a timeout only loses the run in progress.
-cd "$SLURM_SUBMIT_DIR"
-
-module purge
-module load 2025
-module load Python/3.12.3-GCCcore-13.3.0
-
-source "${P3_VENV:-$HOME/venvs/nlp1-p3}/bin/activate"
-export HF_HOME="${HF_HOME:-${SCRATCH:-/scratch-shared/$USER}/nlp1_hf_cache}"
-export HF_HUB_CACHE="$HF_HOME/hub"
-export HF_DATASETS_CACHE="$HF_HOME/datasets"
-export TOKENIZERS_PARALLELISM=false
-export PYTHONUNBUFFERED=1
-# models must already be in the Hugging Face cache (same as the Task 1 and 2 jobs)
-export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
+set -eo pipefail            # no -u yet: some module/venv activation scripts use unset variables
+cd "${SLURM_SUBMIT_DIR:-$PWD}"
 mkdir -p part3/logs
 
-if [ ! -f part3/data/robustness/clean.jsonl ]; then
-    echo "Missing part3/data/robustness/clean.jsonl: run 'python -m src.robustness build' on the login node first." >&2
+# --- environment: copy the module / virtualenv lines from part3/scripts/run_finetune.sbatch ---------------
+# module load ...
+# source <path-to-venv>/bin/activate
+set -u
+
+# models and datasets must already be in the Hugging Face cache (same as the Task 1 and 2 jobs)
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
+export PYTHONUNBUFFERED=1
+
+# If an adapter is not found automatically (see the PREFLIGHT output), fill this, e.g.:
+#   ADAPTERS=(--adapter ft_2b=part3/results/finetune/Qwen3.5-2B/final/xxx --adapter ft_08b=part3/results/finetune/Qwen3.5-0.8B/final/xxx)
+# (find them with: find part3/results -name adapter_config.json)
+ADAPTERS=()
+
+ROB=part3/data/robustness
+
+echo "== $(date) PREFLIGHT 1/2: files"
+missing=0
+for f in src/robustness.py src/prompts.py src/metrics.py src/finetune.py \
+         part3/data/official_validation.jsonl part3/data/official_test.jsonl part3/data/fit.jsonl \
+         $ROB/clean.jsonl $ROB/swap_order.jsonl $ROB/identical.jsonl $ROB/typos_5.jsonl $ROB/typos_15.jsonl \
+         $ROB/ood_mrpc.jsonl $ROB/ood_qqp.jsonl; do
+    [[ -s "$f" ]] || { echo "MISSING: $f"; missing=1; }
+done
+[[ -s $ROB/ood_handwritten.jsonl ]] || echo "note: no ood_handwritten.jsonl -> that column will not be in the heatmap"
+if [[ $missing -eq 1 ]]; then
+    echo "Run on the LOGIN node (needs internet for MRPC/QQP):  python -m src.robustness build"
+    echo "The other missing files come from Tasks 1/2."
     exit 1
 fi
 
-# Steps to run (default: all three). To skip finished ones without editing this file, e.g.:
-#     sbatch --export=ALL,STEPS=run part3/scripts/run_robustness.sbatch
-#     sbatch --export=ALL,STEPS=verify,VERIFY_THRESHOLD=0.95 part3/scripts/run_robustness.sbatch
-# STEPS is a list separated by ':' (paraphrase:verify:run). Re-running `paraphrase` regenerates the paraphrases.
-STEPS="${STEPS:-paraphrase:verify:run}"
-VERIFY_THRESHOLD="${VERIFY_THRESHOLD:-0.97}"
-has_step() { [[ ":$STEPS:" == *":$1:"* ]]; }
+echo "== $(date) PREFLIGHT 2/2: environment, src functions, prompts, adapters"
+python - ${ADAPTERS[@]+"${ADAPTERS[@]}"} <<'PY'
+import sys
+import torch, transformers, peft, datasets
+print("torch", torch.__version__, "| transformers", transformers.__version__, "| peft", peft.__version__)
+assert torch.cuda.is_available(), "no GPU visible to torch"
+print("GPU:", torch.cuda.get_device_name(0))
+from transformers import AutoModelForMultimodalLM, AutoProcessor            # same classes as Task 1
+from src.prompts import build_messages, sample_demonstrations, parse_label
+from src.finetune import answer_token_ids
+from src.metrics import classification_metrics
+m = classification_metrics([0, 1, 1, 0], [0, 1, 0, -1])
+assert "accuracy" in m and "invalid_rate" in m, f"classification_metrics returns {sorted(m)}; robustness.py needs accuracy and invalid_rate"
+from src import robustness as R
+adapters = dict(a.split("=", 1) for a in sys.argv[1:] if "=" in a)
+for name, s in R.SYSTEMS.items():                                           # same lookup the job will use
+    if s.kind == "ft":
+        print(f"{name}: adapter -> {R.find_adapter(s.tag, override=adapters.get(name))}")
+rows = R.read_jsonl(R.ROB_DIR / "clean.jsonl")[:2]
+pool = R.read_jsonl(R.DATA_DIR / "fit.jsonl")
+for name, s in R.SYSTEMS.items():                                           # build_messages / sample_demonstrations signatures
+    assert len(R.build_chats(s, rows, pool)) == 2, name
+variants = R._load_variants()
+if variants:
+    probe = {"example_id": "p", "sentence1": "a b", "sentence2": "b a", "label": 0}
+    msgs = build_messages(probe, [], instruction="semantic", label_style="01")
+    for k, v in variants.items():
+        R.apply_instruction_override(msgs, variants["original"], v)
+    print("instruction variants OK:", sorted(variants))
+else:
+    print("note: no instruction_paraphrases.json -> instr_* runs skipped (not part of the heatmap)")
+print("conditions available:", sorted(R._available()))
+print("PREFLIGHT OK")
+PY
 
-<<<<<<< HEAD
 echo "== $(date) paraphrase"
-python -m src.robustness paraphrase            # --paraphraser <model> to use a different rewriter
-
-echo "== $(date) verify (aborts the job if a frozen system is not reproduced)"
-python -m src.robustness verify
-# If an adapter is not found automatically, add:  --adapter ft_2b=<dir> --adapter ft_08b=<dir>
-# (find them with: find part3/results -name adapter_config.json)
-
-echo "== $(date) run (also writes accuracy_matrix.json)"
-python -m src.robustness run
-# If you added --adapter to verify, add the same flags here.
-=======
-if has_step paraphrase; then
-    echo "== $(date) paraphrase"
-    python -m src.robustness paraphrase          # --paraphraser <model> to use a different rewriter
+if [[ -s $ROB/para_s1.jsonl && -s $ROB/para_s2.jsonl && -s $ROB/generated_paraphrases.json ]]; then
+    echo "already generated: skipped (keeps your paraphrase_audit.csv; delete para_s*.jsonl to regenerate)"
+else
+    python -m src.robustness paraphrase           # --paraphraser <model> to use a different rewriter
 fi
 
-if has_step verify; then
-    echo "== $(date) verify (aborts the job if a frozen system is not reproduced; threshold $VERIFY_THRESHOLD)"
-    python -m src.robustness verify --threshold "$VERIFY_THRESHOLD"
-    # If an adapter is not found automatically, add:  --adapter ft_2b=<dir> --adapter ft_08b=<dir>
-    # (find them with: find part3/results -name adapter_config.json)
+echo "== $(date) verify (aborts the job if a frozen system is not reproduced; SKIP_VERIFY=1 sbatch ... to skip)"
+if [[ "${SKIP_VERIFY:-0}" == "1" ]]; then
+    echo "verify skipped"
+else
+    python -m src.robustness verify ${ADAPTERS[@]+"${ADAPTERS[@]}"}
 fi
 
-if has_step run; then
-    echo "== $(date) run"
-    python -m src.robustness run
-fi
->>>>>>> 44b1306cf00f794ec9d2aafe13eb88b5178b6c3f
+echo "== $(date) run (writes accuracy_matrix.json at the end)"
+python -m src.robustness run ${ADAPTERS[@]+"${ADAPTERS[@]}"}
 
-echo "== $(date) matrix (safety net: rebuild the JSON from the saved CSVs)"
+echo "== $(date) matrix (rebuilds the JSON from the saved CSVs; no GPU)"
 python -m src.robustness matrix
 
 mkdir -p part3/report_results/robustness
 cp -r part3/results/robustness/. part3/report_results/robustness/
+
+echo "== $(date) check JSON (same checks as the notebook)"
+python - <<'PY'
+import json
+import numpy as np
+f = "part3/report_results/robustness/accuracy_matrix.json"
+r = json.load(open(f, encoding="utf-8"))
+acc = np.asarray(r["accuracy"], dtype=float)
+assert acc.shape == (len(r["models"]), len(r["conditions"])), "accuracy shape does not match models x conditions"
+assert np.isfinite(acc).all(), "accuracy matrix has missing values"
+assert len(r["confusion"]) == len(r["models"]) and all(len(row) == len(r["conditions"]) for row in r["confusion"])
+for i, row in enumerate(r["confusion"]):
+    for j, c in enumerate(row):
+        assert c["tn"] + c["fp"] + c["fn"] + c["tp"] + c["invalid"] == r["n"][i][j], (i, j)
+        assert abs(100 * (c["tn"] + c["tp"]) / r["n"][i][j] - acc[i, j]) < 0.01, (i, j)
+print(f"OK {f}: {len(r['models'])} models x {len(r['conditions'])} conditions")
+print(" " * 28 + " | ".join(c[:12].ljust(12) for c in r["conditions"]))
+for m, row in zip(r["models"], acc):
+    print(m.ljust(28) + " | ".join(f"{v:12.1f}" for v in row))
+PY
 
 echo "== $(date) done: part3/report_results/robustness/accuracy_matrix.json is ready for the notebook"
